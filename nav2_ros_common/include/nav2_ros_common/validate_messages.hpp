@@ -87,13 +87,18 @@ bool validateMsg(const std::array<double, N> & msg)
   /*  @brief value check for double-array
    *     like the field `covariance` used in the msg-type:
    *       geometry_msgs::msg::PoseWithCovarianceStamped
+   *  The array is a row-major square matrix. Variances on the diagonal can't be
+   *  negative, but off-diagonal terms are when two variables are negatively correlated.
    */
-  for (const auto & element : msg) {
-    if (!validateMsg(element)) {return false;}
+  constexpr size_t dim = [] {size_t d = 0; while (d * d < N) {++d;} return d;}();
+  static_assert(dim * dim == N, "covariance must be a square matrix");
+  for (size_t i = 0; i < N; ++i) {
+    if (!validateMsg(msg[i])) {return false;}
 
-    if (std::abs(element) > MAX_COVARIANCE || element < MIN_COVARIANCE) {
-      return false;
-    }
+    if (std::abs(msg[i]) > MAX_COVARIANCE) {return false;}
+
+    const bool is_diagonal = i % (dim + 1) == 0;
+    if (is_diagonal && msg[i] < MIN_COVARIANCE) {return false;}
   }
 
   return true;

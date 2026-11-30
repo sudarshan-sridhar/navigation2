@@ -428,6 +428,38 @@ TEST(ValidateMessagesTest, PoseWithCovarianceCheck) {
   EXPECT_FALSE(nav2::validateMsg(invalidate_msg4));
 }
 
+TEST(ValidateMessagesTest, PoseWithCovarianceNegativeTermsCheck) {
+  geometry_msgs::msg::PoseWithCovarianceStamped base_msg;
+  base_msg.header.frame_id = "map";
+  base_msg.pose.pose.orientation.w = 1.0;
+  for (size_t i = 0; i < 6; ++i) {
+    base_msg.pose.covariance[i * 7] = 0.1;
+  }
+  ASSERT_TRUE(nav2::validateMsg(base_msg));
+
+  for (size_t row = 0; row < 6; ++row) {
+    for (size_t col = 0; col < 6; ++col) {
+      auto msg = base_msg;
+      msg.pose.covariance[row * 6 + col] = -0.05;
+      msg.pose.covariance[col * 6 + row] = -0.05;
+
+      // Negative correlations are valid, negative variances are not
+      const bool expected = row != col;
+      EXPECT_EQ(nav2::validateMsg(msg.pose), expected) << "row " << row << " col " << col;
+      EXPECT_EQ(nav2::validateMsg(msg), expected) << "row " << row << " col " << col;
+    }
+  }
+
+  // Off-diagonal terms must still be finite and within MAX_COVARIANCE
+  const double inf = std::numeric_limits<double>::infinity();
+  for (const double value : {-2e9, 2e9, -inf, inf, std::nan("")}) {
+    auto msg = base_msg;
+    msg.pose.covariance[1] = value;
+    EXPECT_FALSE(nav2::validateMsg(msg.pose)) << "value " << value;
+    EXPECT_FALSE(nav2::validateMsg(msg)) << "value " << value;
+  }
+}
+
 TEST(ValidateMessagesTest, PoseWithCovarianceStampedCheck) {
   // Valid message
   geometry_msgs::msg::PoseWithCovarianceStamped validate_msg;
